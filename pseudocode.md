@@ -1,7 +1,7 @@
 # 🎭 DeepFake Detection System - Pseudocode
 ## Complete Implementation Documentation
 
-> **Note:** All detection modules use **EfficientNet-B0** architecture.
+> **Note:** Image uses **MobileNet_V2** (99.42%), Video & Audio use **EfficientNet-B0**.
 
 ---
 
@@ -20,9 +20,17 @@ CONSTANTS:
 FUNCTION Initialize():
     device = GPU IF cuda_available ELSE CPU
     
-    // Load EfficientNet-B0 from timm
-    model = timm.create_model('efficientnet_b0', pretrained=True, num_classes=1)
-    model.load_weights("faceforensics_final.pth")
+    // Load MobileNet_V2 from torchvision
+    model = MobileNet_V2(pretrained=False)
+    model.classifier = Sequential(
+        Dropout(0.4),
+        Linear(1280, 256),
+        ReLU(),
+        BatchNorm1d(256),
+        Dropout(0.3),
+        Linear(256, 2)  // 2 classes: FAKE, REAL
+    )
+    model.load_weights("best_model.pth")  // 99.42% accuracy
     model.to(device)
     model.set_mode(EVALUATION)
     
@@ -47,12 +55,15 @@ FUNCTION PreprocessFace(face_image):
 FUNCTION Predict(model, face_tensor):
     WITH no_gradients:
         output = model(face_tensor)
-        probability = Sigmoid(output).item()
+        probs = Softmax(output, dim=1)
+        pred_class = ArgMax(probs).item()
+        confidence = probs[0][pred_class].item()
         
-        IF probability >= 0.5:
-            RETURN "FAKE", probability * 100
+        // class 0 = FAKE, class 1 = REAL
+        IF pred_class == 0:
+            RETURN "FAKE", confidence * 100
         ELSE:
-            RETURN "REAL", (1 - probability) * 100
+            RETURN "REAL", confidence * 100
 
 // ============ IMAGE ANALYSIS ============
 FUNCTION AnalyzeImage(image_path):
@@ -218,17 +229,21 @@ ALGORITHM TrainEfficientNetModel
 
 // ============ FOR IMAGE/VIDEO ============
 FUNCTION TrainImageVideoModel():
-    // Dataset
+    // Dataset - 140K Real vs Fake (Balanced)
     train_data = ImageFolder(train_dir, transform=augmentations)
     val_data = ImageFolder(val_dir, transform=normalize_only)
     
-    // Model
-    model = timm.create_model('efficientnet_b0', pretrained=True, num_classes=1)
+    // Model - MobileNet_V2
+    model = MobileNet_V2(pretrained=True)
+    model.classifier = Sequential(
+        Dropout(0.4), Linear(1280, 256), ReLU(), BatchNorm1d(256),
+        Dropout(0.3), Linear(256, 2)
+    )
     
     // Training setup
-    criterion = BCEWithLogitsLoss()
-    optimizer = Adam(model.parameters(), lr=1e-4)
-    scheduler = ReduceLROnPlateau(optimizer, patience=3)
+    criterion = CrossEntropyLoss()
+    optimizer = AdamW(model.parameters(), lr=1e-4, weight_decay=1e-4)
+    scheduler = ReduceLROnPlateau(optimizer, patience=2)
     scaler = GradScaler()  // Mixed precision
     
     // Training loop
@@ -247,10 +262,10 @@ FUNCTION TrainImageVideoModel():
         scheduler.step(val_loss)
         
         // Early stopping
-        IF no_improvement_for(3 epochs):
+        IF no_improvement_for(5 epochs):
             BREAK
     
-    SaveModel(model, "faceforensics_final.pth")
+    SaveModel(model, "best_model.pth")  // 99.42% accuracy
 
 // ============ FOR AUDIO ============
 FUNCTION TrainAudioModel():
@@ -302,7 +317,7 @@ ALGORITHM StreamlitApp
 FUNCTION Main():
     // Initialize
     device = GPU IF available ELSE CPU
-    image_video_model = LoadModel("faceforensics_final.pth")
+    image_video_model = LoadModel("best_model.pth")  // MobileNet_V2 - 99.42%
     audio_model = LoadModel("best_audio_model_efficientnet.pth")
     face_cascade = LoadHaarCascade()
     
@@ -336,6 +351,6 @@ END ALGORITHM
 
 | Component | Model | Training File | Weights File |
 |-----------|-------|---------------|--------------|
-| Image | EfficientNet-B0 | train_videos.py | faceforensics_final.pth |
+| Image | MobileNet_V2 | train_images.py | best_model.pth (99.42%) |
 | Video | EfficientNet-B0 | train_videos.py | faceforensics_final.pth |
 | Audio | EfficientNet-B0 | train_audio.py | best_audio_model_efficientnet.pth |

@@ -368,7 +368,8 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 HF_REPO_ID = "AMRSAEEDBADWEY/deepfake-models"  # ✅ تم تحديد الـ repo
 
 # المسارات المحلية (للتطوير فقط)
-LOCAL_IMAGE_MODEL = r"D:\deepfake_env\faceforensics_final.pth"
+LOCAL_IMAGE_MODEL = r"D:\deepfake_env\deepfake_gpu_env\deepfake_detector\best_model.pth"  # موديل MobileNet_V2 الجديد (99.42%)
+LOCAL_VIDEO_MODEL = r"D:\deepfake_env\faceforensics_final.pth"  # موديل EfficientNet-B0 القديم للفيديو
 LOCAL_AUDIO_MODEL = r"D:\deepfake_env\deepfake_gpu_env\deepfake_detector\OUTPUT\best_audio_model_efficientnet.pth"
 
 @st.cache_resource(show_spinner=False)
@@ -398,9 +399,9 @@ def get_model_path(model_name: str, local_path: str) -> str:
     st.sidebar.error(f"❌ Model not found: {model_name}")
     return local_path
 
-# تحديد مسارات الموديلات
-IMAGE_MODEL_PATH = get_model_path("faceforensics_final.pth", LOCAL_IMAGE_MODEL)
-VIDEO_MODEL_PATH = IMAGE_MODEL_PATH  # نفس الموديل
+# تحديد مسارات الموديلات - 3 موديلات منفصلة
+IMAGE_MODEL_PATH = get_model_path("best_image_model_mobilenet.pth", LOCAL_IMAGE_MODEL)  # MobileNet_V2 - 99.42%
+VIDEO_MODEL_PATH = get_model_path("faceforensics_final.pth", LOCAL_VIDEO_MODEL)  # EfficientNet-B0 - القديم
 AUDIO_MODEL_PATH = get_model_path("best_audio_model_efficientnet.pth", LOCAL_AUDIO_MODEL)
 
 # -------------------------
@@ -437,6 +438,34 @@ class EfficientNetAudio(nn.Module):
 # -------------------------
 @st.cache_resource(show_spinner=False)
 def load_image_model(path):
+    """تحميل موديل MobileNet_V2 للصور (99.42% accuracy)"""
+    if not os.path.exists(path):
+        return None
+    try:
+        from torchvision.models import mobilenet_v2
+        model = mobilenet_v2(weights=None)
+        num_features = model.classifier[1].in_features
+        model.classifier = nn.Sequential(
+            nn.Dropout(0.4),
+            nn.Linear(num_features, 256),
+            nn.ReLU(),
+            nn.BatchNorm1d(256),
+            nn.Dropout(0.3),
+            nn.Linear(256, 2)
+        )
+        state = torch.load(path, map_location='cpu', weights_only=False)
+        model.load_state_dict(state)
+        model.to(device)
+        model.eval()
+        st.sidebar.success(f"✅ Image model loaded (MobileNet_V2 - 99.42%)")
+        return model
+    except Exception as e:
+        st.sidebar.error(f"Image model error: {str(e)[:100]}")
+        return None
+
+@st.cache_resource(show_spinner=False)
+def load_video_model(path):
+    """تحميل موديل EfficientNet-B0 للفيديو (القديم)"""
     if not os.path.exists(path):
         return None
     try:
@@ -451,9 +480,10 @@ def load_image_model(path):
         model.load_state_dict(state, strict=False)
         model.to(device)
         model.eval()
+        st.sidebar.success(f"✅ Video model loaded (EfficientNet-B0)")
         return model
     except Exception as e:
-        st.sidebar.error(f"Image model error: {str(e)[:100]}")
+        st.sidebar.error(f"Video model error: {str(e)[:100]}")
         return None
 
 @st.cache_resource(show_spinner=False)
@@ -749,7 +779,7 @@ else:
             with col1:
                 st.markdown("### 🎬 Video Processing")
                 
-                model = load_image_model(VIDEO_MODEL_PATH)
+                model = load_video_model(VIDEO_MODEL_PATH)  # EfficientNet-B0
                 
                 if model is None:
                     st.error("❌ Video model not found!")

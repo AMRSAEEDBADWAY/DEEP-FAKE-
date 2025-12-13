@@ -7,8 +7,13 @@
 
 ```mermaid
 flowchart TD
-    A[🚀 Start Application] --> B[Load EfficientNet-B0 Models]
-    B --> C[Initialize Streamlit UI]
+    A[🚀 Start Application] --> B[Load Detection Models]
+    B --> B1[MobileNet_V2 for Images - 99.42%]
+    B --> B2[EfficientNet-B0 for Videos]
+    B --> B3[EfficientNet-B0 for Audio]
+    B1 --> C[Initialize Streamlit UI]
+    B2 --> C
+    B3 --> C
     C --> D{User Selects Mode}
     
     D -->|📷 Image| E[Image Detection]
@@ -142,8 +147,8 @@ flowchart TD
     C --> D[Apply Data Augmentation]
     D --> E[Create DataLoaders]
     
-    E --> F[Initialize EfficientNet-B0]
-    F --> G[Set Optimizer & Scheduler]
+    E --> F[Initialize MobileNet_V2 - Pretrained]
+    F --> G[Modify Classifier: 2 Classes]
     G --> H[Set Loss Function]
     
     H --> I[epoch = 1]
@@ -203,9 +208,10 @@ flowchart LR
         C3[Mel Spectrogram 128 bins]
     end
     
-    subgraph Models["🧠 EfficientNet-B0"]
-        D1[Image/Video Model]
-        D2[Audio Model]
+    subgraph Models["🧠 Deep Learning Models"]
+        D1[MobileNet_V2 - Images - 99.42%]
+        D1b[EfficientNet-B0 - Videos]
+        D2[EfficientNet-B0 - Audio]
     end
     
     subgraph Output["📤 Output"]
@@ -238,7 +244,7 @@ flowchart TD
     H -->|No| I[Show Error]
     I --> G
     
-    H -->|Yes| J[Process with EfficientNet-B0]
+    H -->|Yes| J[Process with MobileNet_V2 / EfficientNet-B0]
     J --> K{Result?}
     
     K -->|FAKE| L[🔴 Display FAKE]

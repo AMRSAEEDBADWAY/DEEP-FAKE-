@@ -5,14 +5,14 @@
 
 ## System Overview
 
-| Component | Model | Purpose |
-|-----------|-------|---------|
-| **Image Detection** | EfficientNet-B0 | Detect fake face images |
-| **Video Detection** | EfficientNet-B0 | Detect fake videos (frame-by-frame) |
-| **Audio Detection** | EfficientNet-B0 | Detect synthetic/cloned audio |
-| **Web Interface** | Streamlit | User-friendly detection app |
+| Component | Model | Accuracy | Purpose |
+|-----------|-------|----------|---------|
+| **Image Detection** | MobileNet_V2 | 99.42% | Detect fake face images |
+| **Video Detection** | EfficientNet-B0 | ~95% | Detect fake videos (frame-by-frame) |
+| **Audio Detection** | EfficientNet-B0 | 95%+ | Detect synthetic/cloned audio |
+| **Web Interface** | Streamlit | - | User-friendly detection app |
 
-> **Note:** All detection modules use **EfficientNet-B0** with Transfer Learning for consistency and high accuracy.
+> **Note:** Image uses **MobileNet_V2** (99.42%), Video & Audio use **EfficientNet-B0**.
 
 ---
 
@@ -31,9 +31,9 @@
 ALGORITHM ImageVideoDeepfakeDetection
 
 Step 1: INITIALIZATION
-    1.1 Load pretrained EfficientNet-B0 model (from timm library)
-    1.2 Modify for binary classification (1 output neuron)
-    1.3 Load trained weights from "faceforensics_final.pth"
+    1.1 Load pretrained MobileNet_V2 model (from torchvision)
+    1.2 Modify classifier for 2-class classification (FAKE/REAL)
+    1.3 Load trained weights from "best_model.pth" (99.42% accuracy)
     1.4 Set device (GPU if available, else CPU)
     1.5 Initialize Haar Cascade face detector
 
@@ -57,22 +57,26 @@ Step 3: PREPROCESSING (For Videos)
         - Normalize using ImageNet stats
 
 Step 4: PREDICTION
-    4.1 Pass preprocessed face(s) through EfficientNet-B0
-    4.2 Apply Sigmoid activation
-    4.3 IF probability >= 0.5: Classify as FAKE
+    4.1 Pass preprocessed face(s) through MobileNet_V2
+    4.2 Apply Softmax activation (2 classes)
+    4.3 IF Class 0 (fake) > Class 1 (real): Classify as FAKE
     4.4 ELSE: Classify as REAL
     4.5 For videos: Average all frame predictions
 
-Step 5: TRAINING
-    5.1 Dataset: FaceForensics++ (cropped faces)
+Step 5: TRAINING (MobileNet_V2)
+    5.1 Dataset: 140K Real vs Fake Faces (Balanced 1:1)
     5.2 Augmentations:
         - Random horizontal flip
         - Random rotation (±15°)
-    5.3 Loss Function: BCEWithLogitsLoss
-    5.4 Optimizer: Adam (lr=1e-4)
+        - Color jitter
+        - Random affine
+        - Random grayscale
+    5.3 Loss Function: CrossEntropyLoss
+    5.4 Optimizer: AdamW (lr=1e-4, weight_decay=1e-4)
     5.5 Scheduler: ReduceLROnPlateau
     5.6 Mixed Precision Training (AMP)
-    5.7 Early Stopping (patience=3)
+    5.7 Early Stopping (patience=5)
+    5.8 Final Accuracy: 99.42%
 
 END ALGORITHM
 ```
@@ -181,13 +185,14 @@ END ALGORITHM
 
 | Technique | Purpose | Used In |
 |-----------|---------|---------|
-| **EfficientNet-B0** | Base architecture for all models | All |
+| **MobileNet_V2** | Base architecture for Image/Video | Image/Video |
+| **EfficientNet-B0** | Base architecture for Audio | Audio |
 | **Transfer Learning** | Use ImageNet pretrained weights | All |
 | **Mel Spectrogram** | Convert audio to visual features | Audio |
 | **SpecAugment** | Audio data augmentation | Audio |
 | **Mixup** | Training regularization | Audio |
 | **Focal Loss** | Handle class imbalance | Audio |
-| **BCEWithLogitsLoss** | Binary classification | Image/Video |
+| **CrossEntropyLoss** | Multi-class classification | Image/Video |
 | **Haar Cascade** | Face detection | Image/Video |
 | **Sliding Window** | Robust audio inference | Audio |
 | **Mixed Precision (AMP)** | Faster GPU training | All |
@@ -198,5 +203,5 @@ END ALGORITHM
 ## Data Flow
 
 ```
-Input File → Preprocessing → Feature Extraction → EfficientNet-B0 → Sigmoid/Softmax → REAL/FAKE
+Input File → Preprocessing → Feature Extraction → MobileNet_V2/EfficientNet-B0 → Softmax → REAL/FAKE
 ```
